@@ -730,38 +730,58 @@ declare const google: any;
          const rightLogo = formatGoogleDriveUrl(settings?.logoRight);
 
          return (
-            <div className={`who-header-bg text-white border-b-4 border-[#c1501b] transition-all duration-300 ${small ? 'py-1.5 px-3 md:py-2 md:px-4' : 'py-2 px-4 md:py-3 md:px-6'} print:px-4 print:py-1.5 print:border-[#c1501b] flex items-center justify-center relative overflow-hidden`}>
-               <div className="w-full flex items-center justify-between" dir="ltr">
+            <div className={`who-header-bg bg-white text-slate-900 transition-all duration-300 ${small ? 'pt-3 px-4 md:pt-4 md:px-6' : 'pt-4 px-5 md:pt-5 md:px-8'} print:px-5 print:pt-3 relative overflow-hidden`}>
+               <div className="w-full flex items-center justify-between gap-3 md:gap-5 print:gap-4" dir="ltr">
                   {/* Left Logo (جهة اليسار) */}
-                  <div className="w-20 md:w-28 print:w-20 shrink-0 flex items-center justify-start overflow-hidden">
+                  <div className="w-20 sm:w-28 md:w-32 print:w-28 shrink-0 flex items-center justify-center overflow-hidden">
                      {leftLogo ? (
                         <img 
                            src={leftLogo} 
                            alt="Logo Left" 
-                           className="who-header-logo max-h-12 md:max-h-14 print:max-h-11 w-auto max-w-full object-contain drop-shadow-sm select-none"
+                           className={`who-header-logo ${small ? 'max-h-14 sm:max-h-16 md:max-h-[4.5rem]' : 'max-h-16 sm:max-h-20 md:max-h-[5.5rem]'} w-auto max-w-full object-contain select-none`}
                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         />
                      ) : null}
                   </div>
 
-                  {/* Center Text (وسط ال header - unchanged) */}
-                  <div className="flex-1 flex flex-col items-center justify-center text-center px-1">
-                      <div className={`${small ? 'text-sm md:text-lg' : 'text-base md:text-2xl'} font-bold font-['Cairo'] leading-tight transition-all duration-300 who-header-title`}>{settings?.header1 || "مستشفى المنيا الجامعى للعيون"}</div>
-                      <div className={`${small ? 'text-xs md:text-sm' : 'text-sm md:text-lg'} font-medium font-['Cairo'] opacity-90 mt-0.5 transition-all duration-300 who-header-subtitle`}>{settings?.header2 || "وحدة مكافحة العدوي"}</div>
-                      <div className={`${small ? 'text-sm md:text-lg' : 'text-lg md:text-2xl'} font-bold font-['Cairo'] mt-1 border-t border-white/30 pt-1 w-full transition-all duration-300 who-header-main`}>{settings?.header3 || "أحصائية غسيل الأيدي"}</div>
+                  {/* Center Text (وسط الترويسة) */}
+                  <div className="flex-1 min-w-0 flex flex-col items-center justify-center text-center px-1" dir="rtl">
+                      <div className={`${small ? 'text-base sm:text-lg md:text-xl' : 'text-lg sm:text-xl md:text-2xl'} font-extrabold font-['Cairo'] text-slate-900 leading-snug tracking-normal who-header-title`}>
+                         {settings?.header1 || "مستشفى المنيا الجامعى للعيون"}
+                      </div>
+                      <div className={`${small ? 'text-xs sm:text-sm md:text-base' : 'text-sm sm:text-base md:text-lg'} font-bold font-['Cairo'] text-slate-700 leading-snug mt-1 who-header-subtitle`}>
+                         {settings?.header2 || "وحدة مكافحة العدوي"}
+                      </div>
+
+                      {/* Centered Elegant Horizontal Divider */}
+                      <div className="who-header-divider flex items-center justify-center gap-2 w-40 sm:w-56 md:w-64 print:w-56 mx-auto my-2 print:my-1.5" aria-hidden="true">
+                         <span className="flex-1 border-t border-slate-300" />
+                         <span className="w-14 border-t-2 border-slate-800" />
+                         <span className="flex-1 border-t border-slate-300" />
+                      </div>
+
+                      <div className={`${small ? 'text-sm sm:text-base md:text-lg' : 'text-base sm:text-lg md:text-xl'} font-extrabold font-['Cairo'] text-slate-950 leading-snug who-header-main`}>
+                         {settings?.header3 || "أحصائية غسيل الأيدي"}
+                      </div>
                   </div>
 
                   {/* Right Logo (جهة اليمين) */}
-                  <div className="w-20 md:w-28 print:w-20 shrink-0 flex items-center justify-end overflow-hidden">
+                  <div className="w-20 sm:w-28 md:w-32 print:w-28 shrink-0 flex items-center justify-center overflow-hidden">
                      {rightLogo ? (
                         <img 
                            src={rightLogo} 
                            alt="Logo Right" 
-                           className="who-header-logo max-h-12 md:max-h-14 print:max-h-11 w-auto max-w-full object-contain drop-shadow-sm select-none"
+                           className={`who-header-logo ${small ? 'max-h-14 sm:max-h-16 md:max-h-[4.5rem]' : 'max-h-16 sm:max-h-20 md:max-h-[5.5rem]'} w-auto max-w-full object-contain select-none`}
                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         />
                      ) : null}
                   </div>
+               </div>
+
+               {/* Official Double Bottom Border */}
+               <div className="w-full pt-3 md:pt-3.5 print:pt-2.5" aria-hidden="true">
+                  <div className="w-full border-b-[2.5px] border-slate-900" />
+                  <div className="w-full border-b border-slate-500 mt-[2.5px]" />
                </div>
             </div>
          );

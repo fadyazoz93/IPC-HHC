@@ -79,13 +79,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ settings, onLoginSucce
     <div className="min-h-screen bg-slate-100 flex flex-col justify-center items-center p-4 font-['Cairo']" dir="rtl">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
         {/* Top Hospital Banner */}
-        <div className="who-header-bg text-white px-6 py-5 border-b-4 border-[#c1501b] text-center">
-          <div className="flex justify-center mb-2">
-            <img src="/favicon.svg" alt="Logo" className="w-11 h-11 rounded-xl bg-white/15 p-1 shadow-sm" />
+        <div className="who-header-bg bg-white text-slate-900 px-6 pt-5 pb-0 text-center">
+          <div className="flex justify-center mb-2.5">
+            <img src="/favicon.svg" alt="Logo" className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200 p-1 shadow-xs" />
           </div>
-          <h1 className="text-xl font-bold leading-snug">{header1}</h1>
-          <p className="text-sm opacity-90 mt-0.5">{header2}</p>
-          <div className="mt-2 pt-2 border-t border-white/25 text-sm font-bold">{header3}</div>
+          <h1 className="text-xl font-extrabold text-slate-900 leading-snug">{header1}</h1>
+          <p className="text-sm font-bold text-slate-700 mt-1">{header2}</p>
+          <div className="flex items-center justify-center gap-2 w-44 mx-auto my-2.5" aria-hidden="true">
+            <span className="flex-1 border-t border-slate-300" />
+            <span className="w-12 border-t-2 border-slate-800" />
+            <span className="flex-1 border-t border-slate-300" />
+          </div>
+          <div className="text-base font-extrabold text-slate-950">{header3}</div>
+          <div className="w-full pt-3.5" aria-hidden="true">
+            <div className="w-full border-b-[2.5px] border-slate-900" />
+            <div className="w-full border-b border-slate-500 mt-[2.5px]" />
+          </div>
         </div>
 
         {/* Login Form Body */}

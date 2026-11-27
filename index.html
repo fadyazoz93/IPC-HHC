@@ -28,8 +28,8 @@
         -webkit-tap-highlight-color: transparent;
       }
       
-      /* WHO Form Specific Styles */
-      .who-header-bg { background: linear-gradient(135deg, #F26522 0%, #EA580C 60%, #D94E0F 100%); }
+      /* WHO Form Specific Styles - Pure White Official Header */
+      .who-header-bg { background: #ffffff; color: #0f172a; }
       
       /* Checkbox & Radio - Touch Friendly */
       .form-checkbox { appearance: none; width: 22px; height: 22px; border: 2px solid #334155; background: white; display: inline-flex; align-items: center; justify-content: center; margin-right: 8px; cursor: pointer; transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1); border-radius: 5px; }
@@ -168,23 +168,24 @@
 
         .print-page-break { display: none !important; }
 
-        /* Header Styling in Print */
+        /* Header Styling in Print - Pure White Official Report Header */
         .who-header-bg { 
-            background: #F26522 !important; 
-            color: white !important; 
-            padding: 3mm 0 !important;
-            border-bottom: 2px solid #c1501b !important;
+            background: #ffffff !important; 
+            color: #0f172a !important; 
+            padding: 3.5mm 5mm 0 5mm !important;
+            border-bottom: none !important;
             flex-shrink: 0;
             width: 100%;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
         }
-        .who-header-title { font-size: 14pt !important; line-height: 1.1 !important; margin: 0 !important; }
-        .who-header-subtitle { font-size: 10pt !important; margin: 0 !important; }
-        .who-header-main { font-size: 14pt !important; margin-top: 2px !important; padding-top: 2px !important; border-top-width: 1px !important; }
+        .who-header-title { font-size: 14.5pt !important; line-height: 1.3 !important; margin: 0 !important; color: #0f172a !important; font-weight: 800 !important; }
+        .who-header-subtitle { font-size: 10.5pt !important; line-height: 1.3 !important; margin-top: 2px !important; color: #334155 !important; font-weight: 700 !important; }
+        .who-header-divider { margin-top: 5px !important; margin-bottom: 5px !important; }
+        .who-header-main { font-size: 13.5pt !important; line-height: 1.3 !important; margin: 0 !important; padding: 0 !important; border: none !important; color: #0f172a !important; font-weight: 800 !important; }
         .who-header-logo {
-            max-height: 14mm !important;
-            max-width: 25mm !important;
+            max-height: 19mm !important;
+            max-width: 34mm !important;
             object-fit: contain !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
