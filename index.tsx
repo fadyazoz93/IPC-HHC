@@ -538,9 +538,9 @@ declare const google: any;
       
       const FormInputRow = ({ label, value, onChange, type="text", readOnly = false, options = null }: { label: any; value: any; onChange?: any; type?: string; readOnly?: boolean; options?: any }) => (
          <div className="flex flex-col md:flex-row md:items-center mb-3 md:mb-1.5 print:mb-1 print:flex-row print:items-center form-input-row">
-            <label className="text-xs font-bold text-slate-700 mb-1 md:mb-0 md:w-32 flex-shrink-0 print:w-36 print:text-[12px] print:mb-0">{label}</label>
+            <label className="text-xs font-bold text-slate-700 mb-1 md:mb-0 md:w-32 flex-shrink-0 print:w-[108px] print:text-[11px] print:leading-tight print:mb-0">{label}</label>
             {readOnly ? (
-               <div className="form-input-print-text w-full bg-white/80 border border-slate-200 rounded-lg py-1 px-2 text-center font-bold text-slate-800 print:rounded-md print:border-slate-300">{value !== undefined && value !== null ? value : ''}</div>
+               <div className="form-input-print-text flex-1 min-w-0 w-full bg-white/80 border border-slate-200 rounded-lg py-1 px-2 text-center font-bold text-slate-800 print:rounded-md print:border-slate-400">{value !== undefined && value !== null ? value : ''}</div>
             ) : (
                <>
                  {options && options.length > 0 ? (
@@ -551,7 +551,7 @@ declare const google: any;
                  ) : (
                     <input type={type} className="form-input-bg h-9 md:h-7 text-base md:text-sm print:hidden" value={value !== undefined && value !== null ? value : ''} onChange={onChange} />
                  )}
-                 <div className="hidden print:block form-input-print-text w-full">{value !== undefined && value !== null ? value : ''}</div>
+                 <div className="hidden print:flex form-input-print-text flex-1 min-w-0 w-full">{value !== undefined && value !== null ? value : ''}</div>
                </>
             )}
          </div>
@@ -588,7 +588,7 @@ declare const google: any;
 
          return (
             <tr className={`border-b border-slate-300 print:border-gray-400 transition-colors ${rowScreenBg} ${readOnly ? 'opp-row-readonly' : 'h-32 md:h-24 print-opp-row'}`}>
-               <td className={`${numCellScreenBg} text-center font-bold text-sm border-r border-slate-300 w-8 print:w-[15%] print:border-r-2 print:border-black print:bg-[#ffe4cc] print:text-gray-900 align-middle relative`}>
+               <td className={`${numCellScreenBg} text-center font-bold text-sm border-r border-slate-300 w-8 print:w-[12%] print:border-r-2 print:border-slate-800 print:bg-[#ffe4cc] print:text-gray-900 align-middle relative`}>
                   <div className="flex flex-col items-center justify-center gap-1">
                      <span className="font-mono tabular-nums">{index + 1}</span>
                      {!readOnly && hasAny && (
@@ -606,7 +606,7 @@ declare const google: any;
                      )}
                   </div>
                </td>
-               <td className="p-2 md:p-1 border-r border-slate-300 print:border-gray-400 align-top w-32 md:w-28 print:p-0.5 print:w-[40%] print:border-r-2 print:border-black">
+               <td className="p-2 md:p-1 border-r border-slate-300 print:border-gray-400 align-top w-32 md:w-28 print:p-0.5 print:w-[45%] print:border-r-2 print:border-slate-800">
                   <div className="flex flex-col gap-1 md:gap-0">
                     {INDICATIONS.map(ind => (
                        <FormCheckbox
@@ -621,7 +621,7 @@ declare const google: any;
                     ))}
                   </div>
                </td>
-               <td className="p-2 md:p-1 align-top print:p-0.5 print:w-[45%]">
+               <td className="p-2 md:p-1 align-top print:p-0.5 print:w-[43%]">
                   <div className="flex flex-col gap-1 md:gap-0">
                     <FormCheckbox
                        label="HR"
@@ -691,7 +691,7 @@ declare const google: any;
                   </div>
                </div>
                <table className="w-full text-left border-collapse prof-col-table">
-                  <thead className="opp-header"><tr className="bg-[#ffe4cc] border-b border-slate-700 print:border-b-2 print:border-black text-[10px] font-bold text-gray-900"><th className="border-r border-slate-400 text-center w-8 py-1 print:w-[15%] print:text-center print:border-r-2 print:border-black">Opp.</th><th className="border-r border-slate-400 pl-2 print:w-[40%] print:border-r-2 print:border-black print:text-left">Indication</th><th className="pl-2 print:w-[45%] print:text-left">HH Action</th></tr></thead>
+                  <thead className="opp-header"><tr className="bg-[#ffe4cc] border-b border-slate-700 print:border-b-2 print:border-slate-800 text-[10px] font-bold text-gray-900"><th className="border-r border-slate-400 text-center w-8 py-1 print:w-[12%] print:text-center print:border-r-2 print:border-slate-800">Opp.</th><th className="border-r border-slate-400 pl-2 print:w-[45%] print:border-r-2 print:border-slate-800 print:text-left">Indication</th><th className="pl-2 print:w-[43%] print:text-left">HH Action</th></tr></thead>
                   <tbody>{opportunities.map((opp, idx) => (<OpportunityBlock key={idx} index={idx} opp={opp} readOnly={readOnly} onChange={(u) => !readOnly && onUpdate({ ...prof, opportunities: opportunities.map((o,i) => i === idx ? u : o) })} />))}</tbody>
                </table>
             </div>
@@ -813,30 +813,30 @@ declare const google: any;
          }, [professionals]);
 
          return (
-            <div className="bg-white mx-auto max-w-[1000px] paper-container shadow-none border border-gray-100 overflow-hidden">
+            <div className="bg-white mx-auto max-w-[1000px] paper-container border-2 border-slate-800 rounded-md p-3 md:p-4 overflow-hidden">
                <WHOHeader small={true} settings={settings} />
-               <div className="px-3 pb-3 pt-1 md:px-5 md:pb-5 md:pt-2 flex-1 flex flex-col min-h-[calc(100vh-150px)] print:min-h-0 print-content-wrapper">
-                  <h1 className="text-lg md:text-xl font-bold text-gray-500 mb-2 border-b-2 border-gray-200 pb-0.5 flex justify-between items-center print:mb-1">
+               <div className="px-1 pb-2 pt-2 md:px-2 md:pb-3 md:pt-2 flex-1 flex flex-col min-h-[calc(100vh-150px)] print:min-h-0 print-content-wrapper">
+                  <h1 className="text-lg md:text-xl font-bold text-slate-700 mb-2 border-b-2 border-slate-300 pb-1 flex justify-between items-center print:mb-1.5">
                      <span>Observation Form</span>
-                     <div className="flex flex-col text-right">
-                        <span className="text-[9px] font-mono text-gray-400 uppercase tracking-widest">SESSION {sessionIndex + 1} OF {totalSessions}</span>
-                        <span className="text-[8px] text-slate-300 font-normal">Form Ref: {sessionInfo.sessionId.slice(0, 8)}</span>
+                     <div className="flex flex-col text-right shrink-0">
+                        <span className="text-[10px] font-mono text-slate-500 font-bold uppercase tracking-wider">SESSION {sessionIndex + 1} OF {totalSessions}</span>
+                        <span className="text-[8.5px] font-mono text-slate-400 font-medium">Form Ref: {sessionInfo.sessionId.slice(0, 8)}</span>
                      </div>
                   </h1>
-                  <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-1 mb-3 text-[11px] print:mb-2 print:gap-y-1 print:gap-x-6">
-                     <div>
+                  <div className="grid grid-cols-1 md:grid-cols-3 print:grid-cols-3 gap-x-4 gap-y-1 mb-3 text-[11px] print:mb-2 print:gap-y-1 print:gap-x-4">
+                     <div className="min-w-0">
                         <FormInputRow label="Facility:" value={sessionInfo.facility} readOnly />
                         <FormInputRow label="Service:" value={sessionInfo.service} readOnly />
                         <FormInputRow label="Ward:" value={sessionInfo.ward} readOnly />
                         <FormInputRow label="Department:" value={sessionInfo.department} readOnly />
                         <FormInputRow label="Country**:" value={sessionInfo.country} readOnly />
                      </div>
-                     <div>
+                     <div className="min-w-0">
                         <FormInputRow label="Period Number*:" value={sessionInfo.periodNumber} readOnly />
                         <FormInputRow label="Date (dd/mm/yy):" value={sessionInfo.date} readOnly />
-                        <div className="flex mb-1 items-center print:mb-1">
-                           <label className="w-32 text-[11px] font-bold text-gray-800 shrink-0 print:w-36 print:text-[12px] print:mb-0">Time:</label>
-                           <div className="form-input-print-text w-full">
+                        <div className="flex mb-1 items-center print:mb-1 form-input-row">
+                           <label className="w-32 text-[11px] font-bold text-slate-700 shrink-0 print:w-[108px] print:text-[11px] print:leading-tight print:mb-0">Time:</label>
+                           <div className="form-input-print-text flex-1 min-w-0 w-full">
                               <span className="mr-1">{sessionInfo.startTime}</span>
                               <span className="text-gray-400 mx-1">-</span>
                               <span>{sessionInfo.endTime}</span>
@@ -844,7 +844,7 @@ declare const google: any;
                         </div>
                         <FormInputRow label="Session duration (mm):" value={sessionInfo.duration} readOnly />
                      </div>
-                     <div>
+                     <div className="min-w-0">
                         <FormInputRow label="Session Number*:" value={sessionInfo.sessionNumber} readOnly />
                         <FormInputRow label="Observer (initials):" value={sessionInfo.observer} readOnly />
                         <FormInputRow label="Page N°:" value={sessionInfo.pageNumber} readOnly />
@@ -1260,9 +1260,10 @@ declare const google: any;
                         : 'text-rose-700 bg-rose-50 border-rose-200';
 
         return (
-          <div className="bg-white/95 backdrop-blur-md print:bg-white print:backdrop-blur-none mx-auto max-w-[1000px] paper-container border border-sky-200/70 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.12)] min-h-screen print:min-h-0 mb-8 print:shadow-none print:border-none print:m-0 print:w-full transition-all duration-300 print-centered-page print-last-page animate-fade-in">
+          <div className="print-centered-page print-last-page">
+          <div className="bg-white/95 backdrop-blur-md print:bg-white print:backdrop-blur-none mx-auto max-w-[1000px] paper-container border border-sky-200/70 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.12)] min-h-screen print:min-h-0 mb-8 print:shadow-none print:m-0 print:w-full transition-all duration-300 animate-fade-in">
              <WHOHeader small={true} settings={settings} />
-             <div className="p-4 md:p-6 print:p-0">
+             <div className="p-4 md:p-6 print:p-0 print-content-wrapper">
                 <div className="flex justify-between items-end border-b-2 border-slate-200/80 pb-2 mb-4 print:mb-2">
                     <h1 className="text-xl md:text-2xl font-extrabold text-slate-700 print:mb-1 flex items-center gap-2">
                        <span className="no-print text-sky-600"><Icons.Form /></span>
@@ -1326,13 +1327,13 @@ declare const google: any;
                       <div>
                          <FormInputRow label="Period Number*:" value={session.periodNumber} onChange={e=>setSession({...session, periodNumber: e.target.value})} readOnly={isReadOnly} />
                          <div className="flex flex-col md:flex-row md:items-center mb-3 md:mb-1.5 print:mb-1 print:flex-row print:items-center form-input-row">
-                             <label className="text-xs font-bold text-slate-700 mb-1 md:mb-0 md:w-32 flex-shrink-0 print:w-36 print:text-[12px] print:mb-0">Date (dd/mm/yy):</label>
+                             <label className="text-xs font-bold text-slate-700 mb-1 md:mb-0 md:w-32 flex-shrink-0 print:w-[108px] print:text-[11px] print:leading-tight print:mb-0">Date (dd/mm/yy):</label>
                              {isReadOnly ? (
-                                 <div className="form-input-print-text w-full bg-white/80 border border-slate-200 rounded-lg py-1 px-2 text-center font-bold text-slate-800">
+                                 <div className="form-input-print-text flex-1 min-w-0 w-full bg-white/80 border border-slate-200 rounded-lg py-1 px-2 text-center font-bold text-slate-800">
                                      {session.date}
                                  </div>
                              ) : (
-                                 <div className="w-full">
+                                 <div className="flex-1 min-w-0 w-full">
                                      <div className="print:hidden">
                                          <EvaluationDatePicker
                                              value={session.date}
@@ -1342,26 +1343,26 @@ declare const google: any;
                                              className="h-9 md:h-7 text-sm"
                                          />
                                      </div>
-                                     <div className="hidden print:block form-input-print-text w-full">
+                                     <div className="hidden print:flex form-input-print-text w-full">
                                          {session.date}
                                      </div>
                                  </div>
                              )}
                          </div>
                          <div className="flex flex-col md:flex-row md:items-center mb-3 md:mb-1.5 print:mb-1 print:flex-row print:items-center form-input-row">
-                             <label className="text-xs font-bold text-slate-700 mb-1 md:mb-0 md:w-32 flex-shrink-0 print:w-36 print:text-[12px] print:mb-0">Time:</label>
+                             <label className="text-xs font-bold text-slate-700 mb-1 md:mb-0 md:w-32 flex-shrink-0 print:w-[108px] print:text-[11px] print:leading-tight print:mb-0">Time:</label>
                              {isReadOnly ? (
-                                 <div className="form-input-print-text w-full bg-white/80 border border-slate-200 rounded-lg py-1 px-2 text-center font-bold text-slate-800">
+                                 <div className="form-input-print-text flex-1 min-w-0 w-full bg-white/80 border border-slate-200 rounded-lg py-1 px-2 text-center font-bold text-slate-800">
                                      <span className="mr-1">{session.startTime}</span>
                                      <span className="text-gray-400 mx-1">-</span>
                                      <span>{session.endTime}</span>
                                  </div>
                              ) : (
-                                 <div className="flex items-center gap-1.5 w-full">
+                                 <div className="flex items-center gap-1.5 flex-1 min-w-0 w-full">
                                    <input type="time" className="form-input-bg h-9 md:h-7 text-sm flex-1 min-w-0 font-mono tabular-nums print:hidden" value={session.startTime} onChange={e=>setSession({...session, startTime: e.target.value})} />
                                    <span className="text-slate-400 font-bold text-xs shrink-0 print:hidden">→</span>
                                    <input type="time" className="form-input-bg h-9 md:h-7 text-sm flex-1 min-w-0 font-mono tabular-nums print:hidden" value={session.endTime} onChange={e=>setSession({...session, endTime: e.target.value})} />
-                                   <div className="hidden print:block form-input-print-text w-full">
+                                   <div className="hidden print:flex form-input-print-text w-full">
                                      <span className="mr-1">{session.startTime}</span>
                                      <span className="text-gray-400 mx-1">-</span>
                                      <span>{session.endTime}</span>
@@ -1491,6 +1492,7 @@ declare const google: any;
                    </div>
                 </div>
              </div>
+          </div>
           </div>
         );
       };
@@ -2691,12 +2693,14 @@ declare const google: any;
                      {printDataForMonths.map((mMonth, monthIdx) => (
                          <React.Fragment key={mMonth.monthKey}>
                              {/* Page 1: Basic Report */}
-                             <div className="print-centered-page">
-                                 <div className="print-report-container">
+                             <div className="print-centered-page my-4 print:my-0">
+                                 <div className="print-report-container bg-white mx-auto max-w-[1000px] border-2 border-slate-800 rounded-md p-4">
                                     <WHOHeader small={true} settings={settings} />
-                                    <div className="text-center font-bold text-xl mb-3 mt-4">Basic Compliance Report</div>
-                                    <div className="text-center text-sm font-bold text-gray-700 mb-6">{mMonth.monthName}</div>
-                                    {renderBasicTable(mMonth.basicStats, mMonth.profCategories)}
+                                    <div className="text-center font-extrabold text-xl text-slate-900 mb-1 mt-3">Basic Compliance Report</div>
+                                    <div className="text-center text-sm font-bold text-slate-600 mb-4">{mMonth.monthName}</div>
+                                    <div className="flex-1">
+                                       {renderBasicTable(mMonth.basicStats, mMonth.profCategories)}
+                                    </div>
                                     <div className="print-footer">
                                         <div className="mb-0.5">{settings?.header1 || "مستشفى المنيا الجامعى للعيون"} - {settings?.header2 || "وحدة مكافحة العدوي"}</div>
                                         <div className="text-[7pt] font-normal italic text-slate-500">Based on WHO's Hand Hygiene Compliance Observation Form</div>
@@ -2706,12 +2710,14 @@ declare const google: any;
                              
 
                              {/* Page 2: Moments Report */}
-                             <div className="print-centered-page">
-                                 <div className="print-report-container">
+                             <div className="print-centered-page my-4 print:my-0">
+                                 <div className="print-report-container bg-white mx-auto max-w-[1000px] border-2 border-slate-800 rounded-md p-4">
                                     <WHOHeader small={true} settings={settings} />
-                                    <div className="text-center font-bold text-xl mb-3 mt-4">Moments Compliance Report</div>
-                                    <div className="text-center text-sm font-bold text-gray-700 mb-6">{mMonth.monthName}</div>
-                                    {renderMomentsTable(mMonth.momentsStats)}
+                                    <div className="text-center font-extrabold text-xl text-slate-900 mb-1 mt-3">Moments Compliance Report</div>
+                                    <div className="text-center text-sm font-bold text-slate-600 mb-4">{mMonth.monthName}</div>
+                                    <div className="flex-1">
+                                       {renderMomentsTable(mMonth.momentsStats)}
+                                    </div>
                                     <div className="print-footer">
                                         <div className="mb-0.5">{settings?.header1 || "مستشفى المنيا الجامعى للعيون"} - {settings?.header2 || "وحدة مكافحة العدوي"}</div>
                                         <div className="text-[7pt] font-normal italic text-slate-500">Based on WHO's Hand Hygiene Compliance Observation Form</div>
@@ -4560,7 +4566,7 @@ declare const google: any;
                   </div>
                </nav>
 
-               <div className="p-2 md:p-6 w-full mx-auto flex-1">
+               <div className="p-2 md:p-6 print:p-0 print:m-0 w-full mx-auto flex-1 app-main-content">
                   <ErrorBoundary key={currentCenter || 'no-center'}>
                      {view === 'form' && (
                          <ObservationForm
