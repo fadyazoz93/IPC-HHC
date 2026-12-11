@@ -1,14 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  EVALUATION_WEEKDAYS,
+  ALL_EVALUATION_DAYS,
+  normalizeEvaluationDays,
+  formatEvaluationDaysSummary,
+} from '../utils/evaluationDays';
 
 interface FacilitySummary {
   name: string;
   sessionCount: number;
   rowCount: number;
+  evaluationDays?: number[];
 }
 
 interface CenterLoginScreenProps {
-  onSelectCenter: (centerName: string) => void;
+  onSelectCenter: (centerName: string, evaluationDays?: number[]) => void;
   currentCenter: string | null;
   settings: any;
   setSettings?: (settings: any) => void;
@@ -24,8 +31,16 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [newCenterName, setNewCenterName] = useState('');
+  const [newCenterEvalDays, setNewCenterEvalDays] = useState<number[]>([...ALL_EVALUATION_DAYS]);
+  const [newCenterEvalWarning, setNewCenterEvalWarning] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  // Per-card inline evaluation days editing state
+  const [editingEvalCenter, setEditingEvalCenter] = useState<string | null>(null);
+  const [editingEvalDays, setEditingEvalDays] = useState<number[]>([...ALL_EVALUATION_DAYS]);
+  const [editingEvalWarning, setEditingEvalWarning] = useState<string | null>(null);
+  const [savingEvalCenter, setSavingEvalCenter] = useState<string | null>(null);
 
   // Deletion modal state
   const [facilityToDelete, setFacilityToDelete] = useState<FacilitySummary | null>(null);
@@ -80,7 +95,108 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
     fetchFacilities();
   }, []);
 
-  // Handle Add Facility
+  // Toggle weekday for New Center form
+  const handleToggleNewCenterDay = (dayIndex: number) => {
+    setNewCenterEvalWarning(null);
+    if (newCenterEvalDays.includes(dayIndex)) {
+      if (newCenterEvalDays.length <= 1) {
+        setNewCenterEvalWarning('يجب اختيار يوم تقييم واحد على الأقل.');
+        setTimeout(() => setNewCenterEvalWarning(null), 3000);
+        return;
+      }
+      setNewCenterEvalDays(prev => prev.filter(d => d !== dayIndex));
+    } else {
+      setNewCenterEvalDays(prev => normalizeEvaluationDays([...prev, dayIndex]));
+    }
+  };
+
+  // Start inline editing of a center's evaluation days inside its card
+  const handleStartEditCardDays = (fac: FacilitySummary) => {
+    setEditingEvalWarning(null);
+    setEditingEvalCenter(fac.name);
+    setEditingEvalDays(normalizeEvaluationDays(fac.evaluationDays));
+  };
+
+  const handleCancelEditCardDays = () => {
+    setEditingEvalCenter(null);
+    setEditingEvalWarning(null);
+  };
+
+  const handleToggleCardEditDay = (dayIndex: number) => {
+    setEditingEvalWarning(null);
+    if (editingEvalDays.includes(dayIndex)) {
+      if (editingEvalDays.length <= 1) {
+        setEditingEvalWarning('يجب اختيار يوم تقييم واحد على الأقل.');
+        setTimeout(() => setEditingEvalWarning(null), 3000);
+        return;
+      }
+      setEditingEvalDays(prev => prev.filter(d => d !== dayIndex));
+    } else {
+      setEditingEvalDays(prev => normalizeEvaluationDays([...prev, dayIndex]));
+    }
+  };
+
+  const handleSaveCardEvaluationDays = (facilityName: string) => {
+    const normalized = normalizeEvaluationDays(editingEvalDays);
+    setSavingEvalCenter(facilityName);
+    setEditingEvalWarning(null);
+    setActionMessage(null);
+
+    const runner = (window as any).google?.script?.run;
+    if (!runner || typeof runner.updateFacilityEvaluationDays !== 'function') {
+      setSavingEvalCenter(null);
+      setActionMessage({ text: 'تعذر الاتصال بالخادم لتحديث أيام التقييم', type: 'error' });
+      return;
+    }
+
+    runner
+      .withSuccessHandler((res: any) => {
+        setSavingEvalCenter(null);
+        if (res && res.success) {
+          const savedDays = normalizeEvaluationDays(res.evaluationDays ?? normalized);
+          setFacilities(prev =>
+            prev.map(item =>
+              item.name.trim().toLowerCase() === facilityName.trim().toLowerCase()
+                ? { ...item, evaluationDays: savedDays }
+                : item
+            )
+          );
+          if (
+            res.settings &&
+            setSettings &&
+            currentCenter &&
+            currentCenter.trim().toLowerCase() === facilityName.trim().toLowerCase()
+          ) {
+            setSettings(res.settings);
+          }
+          setEditingEvalCenter(null);
+          const adjustedCount = Number(res.adjustedSessionsCount || 0);
+          setActionMessage({
+            text:
+              res.message ||
+              (adjustedCount > 0
+                ? `تم تحديث أيام التقييم للمركز "${facilityName}" وتعديل تواريخ ${adjustedCount} جلسة محفوظة تلقائياً إلى أقرب يوم تقييم محدد.`
+                : `تم تحديث أيام التقييم للمركز "${facilityName}" بنجاح.`),
+            type: 'success'
+          });
+        } else {
+          setActionMessage({
+            text: res?.error || 'حدث خطأ أثناء تحديث أيام التقييم',
+            type: 'error'
+          });
+        }
+      })
+      .withFailureHandler((err: any) => {
+        setSavingEvalCenter(null);
+        setActionMessage({
+          text: 'فشل الاتصال بالخادم أثناء تحديث أيام التقييم: ' + String(err),
+          type: 'error'
+        });
+      })
+      .updateFacilityEvaluationDays({ facility: facilityName, evaluationDays: normalized });
+  };
+
+  // Handle Add Facility (saves center name + its evaluationDays together)
   const handleAddCenter = (enterImmediately: boolean = true) => {
     const trimmed = newCenterName.trim();
     if (!trimmed) {
@@ -88,17 +204,21 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
       return;
     }
 
+    const selectedEvalDays = normalizeEvaluationDays(newCenterEvalDays);
     setIsAdding(true);
     setActionMessage(null);
+    setNewCenterEvalWarning(null);
 
     const runner = (window as any).google?.script?.run;
     runner
       .withSuccessHandler((res: any) => {
         setIsAdding(false);
         if (res && res.success) {
+          const savedEvalDays = normalizeEvaluationDays(res.evaluationDays ?? selectedEvalDays);
           setNewCenterName('');
+          setNewCenterEvalDays([...ALL_EVALUATION_DAYS]);
           setActionMessage({
-            text: res.message || `تمت إضافة المركز "${trimmed}" بنجاح`,
+            text: res.message || `تمت إضافة المركز "${trimmed}" وحفظ أيام التقييم الخاصة به بنجاح`,
             type: 'success'
           });
           if (res.settings && setSettings) {
@@ -107,7 +227,7 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
           fetchFacilities();
 
           if (enterImmediately) {
-            onSelectCenter(trimmed);
+            onSelectCenter(trimmed, savedEvalDays);
           }
         } else {
           setActionMessage({
@@ -123,7 +243,7 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
           type: 'error'
         });
       })
-      .addFacility({ facility: trimmed });
+      .addFacility({ facility: trimmed, evaluationDays: selectedEvalDays });
   };
 
   // Handle Delete Facility
@@ -295,12 +415,85 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
                 <span>إضافة ودخول</span>
               </button>
             </div>
+
+            {/* Evaluation Days Picker for New Center */}
+            <div className="mt-3.5 pt-3 border-t border-slate-200/80">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-sky-600 shrink-0">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                  </svg>
+                  <span>أيام التقييم الخاصة بالمركز</span>
+                  <span className="text-[10px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 rounded-md">
+                    {newCenterEvalDays.length === 7 ? 'كل الأيام' : `${newCenterEvalDays.length} أيام`}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => { setNewCenterEvalWarning(null); setNewCenterEvalDays([...ALL_EVALUATION_DAYS]); }}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-slate-600 border border-slate-200 hover:border-sky-300 transition-colors"
+                  >
+                    الكل
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setNewCenterEvalWarning(null); setNewCenterEvalDays([0, 1, 2, 3, 4, 6]); }}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-slate-600 border border-slate-200 hover:border-sky-300 transition-colors"
+                  >
+                    سبت-خميس
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setNewCenterEvalWarning(null); setNewCenterEvalDays([0, 1, 2, 3, 4]); }}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-slate-600 border border-slate-200 hover:border-sky-300 transition-colors"
+                  >
+                    أحد-خميس
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                {EVALUATION_WEEKDAYS.map((weekday) => {
+                  const isChecked = newCenterEvalDays.includes(weekday.day);
+                  return (
+                    <label
+                      key={weekday.day}
+                      className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition-all ${
+                        isChecked
+                          ? 'bg-sky-50 border-sky-500 text-sky-900 shadow-2xs'
+                          : 'bg-white border-slate-200 text-slate-500 hover:border-sky-300'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => handleToggleNewCenterDay(weekday.day)}
+                        disabled={isAdding}
+                        className="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer shrink-0"
+                      />
+                      <span className="truncate">{weekday.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              {newCenterEvalWarning && (
+                <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                  {newCenterEvalWarning}
+                </div>
+              )}
+            </div>
+
             <div className="mt-2.5 text-[11px] text-slate-500 flex items-center gap-1.5">
               <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-sky-600 shrink-0">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                 <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
               </svg>
-              <span>يتم حفظ المركز تلقائياً وفصل سجلاته وإعداداته بالكامل عن المراكز الأخرى.</span>
+              <span>يتم حفظ اسم المركز وأيام التقييم الخاصة به تلقائياً وفصل سجلاته بالكامل عن المراكز الأخرى.</span>
             </div>
           </div>
 
@@ -412,6 +605,9 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredFacilities.map((fac) => {
               const isSelected = currentCenter && currentCenter.trim().toLowerCase() === fac.name.trim().toLowerCase();
+              const facEvalDays = normalizeEvaluationDays(fac.evaluationDays);
+              const isEditingThisCard = editingEvalCenter === fac.name;
+              const isSavingThisCard = savingEvalCenter === fac.name;
 
               return (
                 <div
@@ -419,6 +615,8 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
                   className={`glass-panel glass-panel-hover rounded-2xl p-5 flex flex-col justify-between relative group ${
                     isSelected
                       ? 'border-sky-400 ring-2 ring-sky-200/70'
+                      : isEditingThisCard
+                      ? 'border-sky-400 ring-1 ring-sky-200/80'
                       : ''
                   }`}
                 >
@@ -465,8 +663,8 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
                       </button>
                     </div>
 
-                    {/* Clean Telemetry Stats Row (No pill sandwiches) */}
-                    <div className="grid grid-cols-2 gap-2.5 py-2.5 px-3 rounded-xl bg-slate-50/90 border border-slate-200/70 mb-4 text-xs">
+                    {/* Clean Telemetry Stats Row */}
+                    <div className="grid grid-cols-2 gap-2.5 py-2.5 px-3 rounded-xl bg-slate-50/90 border border-slate-200/70 mb-3 text-xs">
                       <div className="flex items-center gap-2 text-slate-700">
                         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-sky-600 shrink-0">
                           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -488,11 +686,165 @@ export const CenterLoginScreen: React.FC<CenterLoginScreenProps> = ({
                         </div>
                       </div>
                     </div>
+
+                    {/* Per-Center Evaluation Days Display & Inline Editor */}
+                    <div className="rounded-xl bg-sky-50/50 border border-sky-200/70 p-3 mb-4">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-slate-800">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="text-sky-600 shrink-0">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                          </svg>
+                          <span>أيام التقييم</span>
+                        </div>
+                        {!isEditingThisCard ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleStartEditCardDays(fac);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 border border-sky-200 text-sky-700 text-[11px] font-bold transition-colors"
+                            title="تعديل أيام التقييم الخاصة بهذا المركز"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                            </svg>
+                            <span>تعديل</span>
+                          </button>
+                        ) : (
+                          <span className="text-[10px] font-bold text-sky-700">جاري التعديل</span>
+                        )}
+                      </div>
+
+                      {!isEditingThisCard ? (
+                        <div>
+                          <div className="grid grid-cols-7 gap-1">
+                            {EVALUATION_WEEKDAYS.map((weekday) => {
+                              const active = facEvalDays.includes(weekday.day);
+                              return (
+                                <div
+                                  key={weekday.day}
+                                  title={weekday.label}
+                                  className={`text-center py-1 px-0.5 rounded-md border text-[10px] leading-tight transition-colors ${
+                                    active
+                                      ? 'bg-white border-sky-300 text-sky-900 font-extrabold shadow-2xs'
+                                      : 'bg-slate-100/70 border-slate-200/70 text-slate-400 font-medium line-through'
+                                  }`}
+                                >
+                                  {weekday.label.replace(/^ال/, '')}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="mt-1.5 text-[10px] text-slate-500 font-medium truncate" title={formatEvaluationDaysSummary(facEvalDays)}>
+                            {formatEvaluationDaysSummary(facEvalDays)}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 animate-fade-in">
+                          {/* Quick presets */}
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => { setEditingEvalWarning(null); setEditingEvalDays([...ALL_EVALUATION_DAYS]); }}
+                              disabled={isSavingThisCard}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-slate-700 border border-slate-200 hover:border-sky-300 transition-colors"
+                            >
+                              الكل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingEvalWarning(null); setEditingEvalDays([0, 1, 2, 3, 4, 6]); }}
+                              disabled={isSavingThisCard}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-slate-700 border border-slate-200 hover:border-sky-300 transition-colors"
+                            >
+                              سبت-خميس
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditingEvalWarning(null); setEditingEvalDays([0, 1, 2, 3, 4]); }}
+                              disabled={isSavingThisCard}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-slate-700 border border-slate-200 hover:border-sky-300 transition-colors"
+                            >
+                              أحد-خميس
+                            </button>
+                          </div>
+
+                          {/* 7 Weekday Checkboxes */}
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                            {EVALUATION_WEEKDAYS.map((weekday) => {
+                              const isChecked = editingEvalDays.includes(weekday.day);
+                              return (
+                                <label
+                                  key={weekday.day}
+                                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer select-none transition-all ${
+                                    isChecked
+                                      ? 'bg-white border-sky-500 text-sky-900 shadow-2xs'
+                                      : 'bg-slate-50/80 border-slate-200 text-slate-500 hover:border-sky-300'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleToggleCardEditDay(weekday.day)}
+                                    disabled={isSavingThisCard}
+                                    className="w-3.5 h-3.5 accent-sky-600 rounded cursor-pointer shrink-0"
+                                  />
+                                  <span className="truncate">{weekday.label}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+
+                          {editingEvalWarning && (
+                            <div className="px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                              {editingEvalWarning}
+                            </div>
+                          )}
+
+                          {fac.sessionCount > 0 && (
+                            <div className="px-2.5 py-1.5 rounded-lg bg-orange-50/90 border border-orange-200/90 text-orange-900 text-[10px] leading-relaxed">
+                              سيتم تحديث تواريخ الجلسات المحفوظة لهذا المركز تلقائياً إلى أقرب يوم تقييم محدد داخل نفس الشهر.
+                            </div>
+                          )}
+
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveCardEvaluationDays(fac.name)}
+                              disabled={isSavingThisCard}
+                              className="flex-1 py-1.5 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white text-[11px] font-bold transition-colors flex items-center justify-center gap-1.5"
+                            >
+                              {isSavingThisCard ? (
+                                <>
+                                  <span className="inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                  <span>جاري الحفظ...</span>
+                                </>
+                              ) : (
+                                <span>حفظ الأيام</span>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEditCardDays}
+                              disabled={isSavingThisCard}
+                              className="py-1.5 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                            >
+                              إلغاء
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Primary Enter Button */}
                   <button
-                    onClick={() => onSelectCenter(fac.name)}
+                    onClick={() => onSelectCenter(fac.name, facEvalDays)}
                     className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm active:scale-95 ${
                       isSelected
                         ? 'bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white'

@@ -29,7 +29,7 @@ const AUTH_SECRET = process.env.AUTH_SECRET || "who-hh-rbac-secret-2026-v1";
 
 let cachedObservations: CacheEntry<any[]> | null = null;
 let cachedFacilityObservations: Record<string, CacheEntry<any[]>> = {};
-let cachedFacilitiesSummary: CacheEntry<Array<{ name: string; sessionCount: number; rowCount: number }>> | null = null;
+let cachedFacilitiesSummary: CacheEntry<Array<{ name: string; sessionCount: number; rowCount: number; evaluationDays: number[] }>> | null = null;
 let cachedSettings: CacheEntry<any> | null = null;
 let cachedFacilitySettings: Record<string, CacheEntry<any>> = {};
 let dbInitialized = false;
@@ -730,6 +730,15 @@ async function saveFacilitySettingsToDb(facilityName: string, incoming: any, glo
   const cleanName = String(facilityName || '').trim();
   const facKey = cleanName.toLowerCase();
 
+  // Preserve existing center evaluationDays if not explicitly provided in incoming payload
+  let resolvedEvaluationDays: number[];
+  if (incoming && incoming.evaluationDays !== undefined) {
+    resolvedEvaluationDays = normalizeEvaluationDays(incoming.evaluationDays);
+  } else {
+    const existingCenter = await getFacilitySettingsCached(cleanName, globalSettings);
+    resolvedEvaluationDays = normalizeEvaluationDays(existingCenter?.evaluationDays);
+  }
+
   // Keep global facilities list authoritative; only add cleanName if missing
   const globalFacs: string[] = [...(globalSettings?.facilities || [])];
   if (cleanName && !globalFacs.some(f => f.trim().toLowerCase() === facKey)) {
@@ -743,7 +752,7 @@ async function saveFacilitySettingsToDb(facilityName: string, incoming: any, glo
     header3: typeof incoming.header3 === 'string' ? incoming.header3 : "أحصائية غسيل الأيدي",
     logoRight: typeof incoming.logoRight === 'string' ? incoming.logoRight : "",
     logoLeft: typeof incoming.logoLeft === 'string' ? incoming.logoLeft : "",
-    evaluationDays: normalizeEvaluationDays(incoming.evaluationDays),
+    evaluationDays: resolvedEvaluationDays,
     services: Array.isArray(incoming.services) ? incoming.services.map(String) : [],
     wards: Array.isArray(incoming.wards) ? incoming.wards.map(String) : [],
     departments: Array.isArray(incoming.departments) ? incoming.departments.map(String) : [],
@@ -777,6 +786,7 @@ async function saveFacilitySettingsToDb(facilityName: string, incoming: any, glo
     cachedAt: now,
     expiresAt: now + SETTINGS_TTL_MS
   };
+  cachedFacilitiesSummary = null;
 
   return fullCenterSettings;
 }
@@ -987,7 +997,37 @@ export default async function handler(req: any, res: any) {
           }
         }
 
-        const list: Array<{ name: string; sessionCount: number; rowCount: number }> = [];
+        // 2b. Load per-facility evaluationDays from FacilitySettings
+        const facEvalDaysMap: Record<string, number[]> = {};
+        let existingFacSettingsCount = 0;
+        try {
+          const facSettingsRes = await getDb().execute(`SELECT facility_key, settings_json FROM FacilitySettings`);
+          existingFacSettingsCount = (facSettingsRes.rows || []).length;
+          (facSettingsRes.rows || []).forEach((row: any) => {
+            const fk = String(getRowValue(row, "facility_key") || '').trim().toLowerCase();
+            if (!fk) return;
+            try {
+              const parsed = JSON.parse(getRowValue(row, "settings_json") || '{}');
+              facEvalDaysMap[fk] = normalizeEvaluationDays(parsed?.evaluationDays);
+            } catch {
+              facEvalDaysMap[fk] = [...ALL_EVALUATION_DAYS];
+            }
+          });
+        } catch (e) {
+          console.error("Error reading FacilitySettings for summary:", e);
+        }
+
+        const resolveEvaluationDays = (facName: string): number[] => {
+          const fk = facName.trim().toLowerCase();
+          if (facEvalDaysMap[fk]) return [...facEvalDaysMap[fk]];
+          const legacyHeaderMatch = (currentSettings.header1 || '').trim().toLowerCase() === fk;
+          if (existingFacSettingsCount === 0 && (configuredFacilities.length <= 1 || legacyHeaderMatch)) {
+            return normalizeEvaluationDays(currentSettings.evaluationDays);
+          }
+          return [...ALL_EVALUATION_DAYS];
+        };
+
+        const list: Array<{ name: string; sessionCount: number; rowCount: number; evaluationDays: number[] }> = [];
         const seen = new Set<string>();
 
         // 3. Add configured facilities first
@@ -999,7 +1039,8 @@ export default async function handler(req: any, res: any) {
             list.push({
               name: trimmed,
               sessionCount: stat ? stat.sessionCount : 0,
-              rowCount: stat ? stat.rowCount : 0
+              rowCount: stat ? stat.rowCount : 0,
+              evaluationDays: resolveEvaluationDays(trimmed)
             });
           }
         });
@@ -1011,7 +1052,8 @@ export default async function handler(req: any, res: any) {
             list.push({
               name: summaryMap[key].rawName,
               sessionCount: summaryMap[key].sessionCount,
-              rowCount: summaryMap[key].rowCount
+              rowCount: summaryMap[key].rowCount,
+              evaluationDays: resolveEvaluationDays(summaryMap[key].rawName)
             });
           }
         });
@@ -1178,7 +1220,8 @@ export default async function handler(req: any, res: any) {
         delete sanitizedPayload.rolePasswords;
 
         const targetFacility = String(sanitizedPayload.facility || sanitizedPayload.currentCenter || '').trim();
-        const skipDateAdjustment = Boolean(sanitizedPayload.skipDateAdjustment);
+        const hasExplicitEvalDays = sanitizedPayload.evaluationDays !== undefined;
+        const skipDateAdjustment = Boolean(sanitizedPayload.skipDateAdjustment) || !hasExplicitEvalDays;
         const updatedSettings = targetFacility
           ? await saveFacilitySettingsToDb(targetFacility, sanitizedPayload, fullSettings)
           : await saveSettingsToDb(sanitizedPayload, fullSettings);
@@ -1802,6 +1845,10 @@ export default async function handler(req: any, res: any) {
           return res.status(400).json({ success: false, error: "يرجى إدخال اسم المركز" });
         }
 
+        const requestedEvalDays = bodyData?.evaluationDays !== undefined
+          ? normalizeEvaluationDays(bodyData.evaluationDays)
+          : [...ALL_EVALUATION_DAYS];
+
         const currentSettings = await getFullSettingsCached();
         const existing: string[] = [...(currentSettings.facilities || [])];
         const alreadyExists = existing.some((f: string) => f.trim().toLowerCase() === facility.toLowerCase());
@@ -1825,13 +1872,21 @@ export default async function handler(req: any, res: any) {
           existing.push(facility);
           currentSettings.facilities = existing;
           const updated = await saveSettingsToDb(currentSettings, currentSettings);
+
+          // Persist the new center's isolated settings including its selected evaluationDays
+          const initialCenterSettings = {
+            ...buildCleanFacilitySettings(facility, updated),
+            evaluationDays: requestedEvalDays
+          };
+          await saveFacilitySettingsToDb(facility, initialCenterSettings, updated);
+
           cachedFacilitiesSummary = null;
-          delete cachedFacilitySettings[facility.toLowerCase()];
           return res.status(200).json({
             success: true,
             facility,
+            evaluationDays: requestedEvalDays,
             settings: sanitizeSettingsForRole(updated, 'admin'),
-            message: `تمت إضافة المركز "${facility}" بنجاح`
+            message: `تمت إضافة المركز "${facility}" وحفظ أيام التقييم الخاصة به بنجاح`
           });
         }
 
@@ -1841,6 +1896,50 @@ export default async function handler(req: any, res: any) {
           settings: sanitizeSettingsForRole(currentSettings, 'admin'),
           alreadyExists: true,
           message: `المركز "${facility}" موجود بالفعل`
+        });
+      }
+
+      if (action === 'updateFacilityEvaluationDays') {
+        const facility = String(bodyData?.facility || bodyData?.facilityName || '').trim();
+        if (!facility) {
+          return res.status(400).json({ success: false, error: "يرجى تحديد اسم المركز" });
+        }
+
+        const rawDays = bodyData?.evaluationDays;
+        if (!Array.isArray(rawDays) || rawDays.length === 0) {
+          return res.status(400).json({ success: false, error: "يرجى اختيار يوم تقييم واحد على الأقل" });
+        }
+
+        const normalizedDays = normalizeEvaluationDays(rawDays);
+        const currentSettings = await getFullSettingsCached();
+        const existingCenterSettings = await getFacilitySettingsCached(facility, currentSettings);
+
+        const updatedCenterSettings = await saveFacilitySettingsToDb(
+          facility,
+          {
+            ...existingCenterSettings,
+            evaluationDays: normalizedDays
+          },
+          currentSettings
+        );
+
+        let adjustedSessionsCount = 0;
+        if (normalizedDays.length < 7) {
+          const adjustRes = await adjustSavedSessionDatesToEvaluationDays(facility, normalizedDays);
+          adjustedSessionsCount = adjustRes.adjustedSessionsCount;
+        }
+
+        cachedFacilitiesSummary = null;
+
+        return res.status(200).json({
+          success: true,
+          facility,
+          evaluationDays: normalizedDays,
+          adjustedSessionsCount,
+          settings: sanitizeSettingsForRole(updatedCenterSettings, 'admin'),
+          message: adjustedSessionsCount > 0
+            ? `تم تحديث أيام التقييم للمركز "${facility}" وتعديل تواريخ ${adjustedSessionsCount} جلسة محفوظة تلقائياً إلى أقرب يوم تقييم محدد.`
+            : `تم تحديث أيام التقييم للمركز "${facility}" بنجاح.`
         });
       }
 

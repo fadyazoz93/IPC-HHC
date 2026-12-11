@@ -21,17 +21,13 @@ import { TursoImportModal } from './src/components/TursoImportModal';
 import { CenterLoginScreen } from './src/components/CenterLoginScreen';
 import { EvaluationDatePicker } from './src/components/EvaluationDatePicker';
 import {
-  EVALUATION_WEEKDAYS,
-  ALL_EVALUATION_DAYS,
   normalizeEvaluationDays,
   parseYMD,
   formatYMD,
   getTodayLocalYMD,
   getArabicWeekdayForDate,
-  getEvaluationDatesForMonth,
   snapDateToNearestEvaluationDay,
   getNextEvaluationDateInMonth,
-  formatEvaluationDaysSummary,
   getDaysInMonthUTC,
 } from './src/utils/evaluationDays';
 
@@ -143,6 +139,7 @@ declare const google: any;
             importTursoData: (d) => execute('importTursoData', d),
             getFacilitiesSummary: () => execute('getFacilitiesSummary'),
             addFacility: (d) => execute('addFacility', d),
+            updateFacilityEvaluationDays: (d) => execute('updateFacilityEvaluationDays', d),
             deleteFacility: (d) => execute('deleteFacility', d)
           };
         };
@@ -3807,12 +3804,10 @@ declare const google: any;
               observers: [],
               cities: [],
               profCategories: [],
-              ...(settings || {}),
-              evaluationDays: normalizeEvaluationDays(settings?.evaluationDays)
+              ...(settings || {})
           }));
           const [isSaving, setIsSaving] = useState(false);
           const [message, setMessage] = useState(null);
-          const [evalDaysWarning, setEvalDaysWarning] = useState<string | null>(null);
 
           const handleAddNewCenterInSettings = () => {
               const name = newCenterInput.trim();
@@ -3872,10 +3867,7 @@ declare const google: any;
 
           useEffect(() => {
               if (settings) {
-                  setLocalSettings({
-                      ...settings,
-                      evaluationDays: normalizeEvaluationDays(settings.evaluationDays)
-                  });
+                  setLocalSettings({ ...settings });
               }
           }, [settings]);
 
@@ -3887,45 +3879,14 @@ declare const google: any;
               setLocalSettings(prev => ({ ...prev, [field]: value }));
           };
 
-          const currentEvalDays = useMemo(
-              () => normalizeEvaluationDays(localSettings.evaluationDays),
-              [localSettings.evaluationDays]
-          );
-
-          const currentMonthEvalPreview = useMemo(() => {
-              const now = new Date();
-              return getEvaluationDatesForMonth(now.getFullYear(), now.getMonth() + 1, currentEvalDays);
-          }, [currentEvalDays]);
-
-          const handleToggleEvaluationDay = (dayIndex: number) => {
-              setEvalDaysWarning(null);
-              const exists = currentEvalDays.includes(dayIndex);
-              if (exists) {
-                  if (currentEvalDays.length <= 1) {
-                      setEvalDaysWarning('يجب اختيار يوم تقييم واحد على الأقل.');
-                      setTimeout(() => setEvalDaysWarning(null), 3500);
-                      return;
-                  }
-                  const next = currentEvalDays.filter(d => d !== dayIndex);
-                  setLocalSettings(prev => ({ ...prev, evaluationDays: next }));
-              } else {
-                  const next = normalizeEvaluationDays([...currentEvalDays, dayIndex]);
-                  setLocalSettings(prev => ({ ...prev, evaluationDays: next }));
-              }
-          };
-
-          const handleSetEvaluationDaysPreset = (days: number[]) => {
-              setEvalDaysWarning(null);
-              setLocalSettings(prev => ({ ...prev, evaluationDays: normalizeEvaluationDays(days) }));
-          };
-
           const handleSave = () => {
               setIsSaving(true);
               setMessage(null);
 
+              const { evaluationDays: _ignoredEvalDays, ...restLocalSettings } = localSettings || {};
               const payloadToSave = {
-                  ...localSettings,
-                  evaluationDays: normalizeEvaluationDays(localSettings.evaluationDays),
+                  ...restLocalSettings,
+                  skipDateAdjustment: true,
                   facility: currentCenter || undefined
               };
 
@@ -3935,16 +3896,12 @@ declare const google: any;
                       setMessage({ type: 'error', text: res.error || 'تعذر حفظ الإعدادات' });
                       return;
                   }
-                  const adjustedCount = Number(res?.adjustedSessionsCount || 0);
-                  const successText = adjustedCount > 0
-                      ? `تم حفظ إعدادات المركز "${currentCenter || ''}" بنجاح! وتم تحديث تواريخ ${adjustedCount} جلسة محفوظة تلقائياً إلى أقرب يوم تقييم محدد وإعادة ترقيم الجلسات.`
-                      : `تم حفظ إعدادات المركز "${currentCenter || ''}" بنجاح!`;
                   setMessage({
                       type: 'success',
-                      text: successText
+                      text: `تم حفظ إعدادات المركز "${currentCenter || ''}" بنجاح!`
                   });
-                  setSettings(res && res.settings ? res.settings : payloadToSave);
-                  setTimeout(() => setMessage(null), adjustedCount > 0 ? 7500 : 4000);
+                  setSettings(res && res.settings ? res.settings : { ...localSettings, evaluationDays: settings?.evaluationDays });
+                  setTimeout(() => setMessage(null), 4000);
               });
               if (typeof runner.withFailureHandler === 'function') {
                   runner = runner.withFailureHandler((error) => {
@@ -4208,118 +4165,6 @@ declare const google: any;
                           </div>
                       </section>
 
-                      {/* Evaluation Days Configuration Section */}
-                      <section className="bg-gradient-to-l from-sky-50/75 via-white to-orange-50/35 p-5 rounded-2xl border border-sky-200/80 font-['Cairo']" dir="rtl">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-                              <div>
-                                  <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                                      <span className="w-8 h-8 rounded-xl bg-white border border-sky-200 text-sky-600 flex items-center justify-center shadow-2xs shrink-0">
-                                          <Icons.Calendar />
-                                      </span>
-                                      <span>أيام التقييم المعتمدة (Evaluation Days)</span>
-                                  </h2>
-                                  <p className="text-xs text-slate-600 mt-1">
-                                      اختر أيام الأسبوع المسموح بالتقييم فيها. ستظهر هذه الأيام فقط من كل شهر عند اختيار أو تعديل التاريخ.
-                                  </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                  <button
-                                      type="button"
-                                      onClick={() => handleSetEvaluationDaysPreset([...ALL_EVALUATION_DAYS])}
-                                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-slate-700 border border-slate-200 hover:border-sky-300 transition-colors"
-                                  >
-                                      كل الأيام
-                                  </button>
-                                  <button
-                                      type="button"
-                                      onClick={() => handleSetEvaluationDaysPreset([6, 0, 1, 2, 3, 4])}
-                                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-slate-700 border border-slate-200 hover:border-sky-300 transition-colors"
-                                  >
-                                      السبت - الخميس
-                                  </button>
-                                  <button
-                                      type="button"
-                                      onClick={() => handleSetEvaluationDaysPreset([0, 1, 2, 3, 4])}
-                                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white hover:bg-sky-50 text-slate-700 border border-slate-200 hover:border-sky-300 transition-colors"
-                                  >
-                                      الأحد - الخميس
-                                  </button>
-                              </div>
-                          </div>
-
-                          {/* 7 Weekday Checkboxes */}
-                          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5 my-4">
-                              {EVALUATION_WEEKDAYS.map((weekday) => {
-                                  const isChecked = currentEvalDays.includes(weekday.day);
-                                  return (
-                                      <label
-                                          key={weekday.day}
-                                          className={`relative flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 cursor-pointer select-none transition-all ${
-                                              isChecked
-                                                  ? 'bg-sky-50/90 border-sky-500 text-sky-900 shadow-xs'
-                                                  : 'bg-white border-slate-200 text-slate-500 hover:border-sky-300 hover:bg-slate-50'
-                                          }`}
-                                      >
-                                          <input
-                                              type="checkbox"
-                                              checked={isChecked}
-                                              onChange={() => handleToggleEvaluationDay(weekday.day)}
-                                              className="w-4 h-4 accent-sky-600 rounded cursor-pointer"
-                                          />
-                                          <span className={`text-sm font-extrabold ${isChecked ? 'text-slate-900' : 'text-slate-600'}`}>
-                                              {weekday.label}
-                                          </span>
-                                          <span className="text-[10px] font-semibold text-slate-400">
-                                              {weekday.short}
-                                          </span>
-                                      </label>
-                                  );
-                              })}
-                          </div>
-
-                          {evalDaysWarning && (
-                              <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-                                  {evalDaysWarning}
-                              </div>
-                          )}
-
-                          {/* Live Current-Month Preview */}
-                          <div className="bg-white/90 rounded-xl border border-slate-200/90 p-3 mb-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                  <span className="text-xs font-bold text-slate-700">
-                                      الأيام المحددة حالياً: <span className="text-sky-700">{formatEvaluationDaysSummary(currentEvalDays)}</span>
-                                  </span>
-                                  <span className="text-[11px] font-mono tabular-nums font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-md">
-                                      {currentMonthEvalPreview.length} يوم تقييم هذا الشهر
-                                  </span>
-                              </div>
-                              <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto">
-                                  {currentMonthEvalPreview.slice(0, 14).map((d) => (
-                                      <span
-                                          key={d.dateStr}
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700"
-                                      >
-                                          <span className="font-mono tabular-nums font-bold text-slate-900">{String(d.day).padStart(2, '0')}</span>
-                                          <span className="text-slate-500">{d.weekdayLabel}</span>
-                                      </span>
-                                  ))}
-                                  {currentMonthEvalPreview.length > 14 && (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-[11px] font-bold text-sky-700">
-                                          +{currentMonthEvalPreview.length - 14} أيام أخرى
-                                      </span>
-                                  )}
-                              </div>
-                          </div>
-
-                          {/* Automatic Date Snapping Notice */}
-                          <div className="bg-orange-50/80 border border-orange-200/90 rounded-xl p-3 text-orange-950 text-xs leading-relaxed flex items-start gap-2">
-                              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-[#F26522] shrink-0 mt-0.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                              <div>
-                                  <strong>التحديث التلقائي للتواريخ المحفوظة:</strong> عند تعديل أيام التقييم والضغط على <strong>"حفظ الإعدادات"</strong>، يقوم النظام تلقائياً بتغيير تواريخ جميع الجلسات المحفوظة لهذا المركز التي لا توافق الأيام المختارة إلى <strong>أقرب يوم تقييم محدد</strong> داخل نفس الشهر، مع إعادة ترتيب أرقام الجلسات تلقائياً.
-                              </div>
-                          </div>
-                      </section>
-
                       <section>
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                               <h2 className="text-lg font-bold text-slate-800">Dropdown Lists</h2>
@@ -4477,7 +4322,7 @@ declare const google: any;
              runner.getSettings(currentCenter ? { facility: currentCenter } : undefined);
          }, [currentCenter]);
 
-         const handleSelectCenter = (centerName: string) => {
+         const handleSelectCenter = (centerName: string, evaluationDays?: number[]) => {
              const clean = centerName.trim();
              try { localStorage.setItem(ACTIVE_CENTER_KEY, clean); } catch {}
              setEditData(null);
@@ -4487,6 +4332,7 @@ declare const google: any;
                  header3: "أحصائية غسيل الأيدي",
                  logoRight: "",
                  logoLeft: "",
+                 evaluationDays: normalizeEvaluationDays(evaluationDays),
                  facilities: prev?.facilities || [],
                  services: [],
                  wards: [],
