@@ -316,7 +316,9 @@ declare const google: any;
       const calculateBasicStats = (filteredData, profCategories) => {
           if (!filteredData || filteredData.length === 0) return null;
           const first = filteredData[0].sessionInfo;
-          const headerInfo = { facility: first.facility || 'Various', period: first.periodNumber || 'Various', setting: `${first.service || 'Mixed'} / ${first.ward || 'Mixed'}` };
+          const uniqueServices = Array.from(new Set(filteredData.map(s => String(s?.sessionInfo?.service || '').trim()).filter(Boolean)));
+          const serviceLabel = uniqueServices.length > 0 ? uniqueServices.join(' / ') : (first.service || '-');
+          const headerInfo = { facility: first.facility || 'Various', period: first.periodNumber || 'Various', service: serviceLabel };
           const sessions = {};
           const colTotals = { grandTotal: { opp: 0, hw: 0, hr: 0 } };
           profCategories.forEach(c => colTotals[c.code] = { opp: 0, hw: 0, hr: 0 });
@@ -362,7 +364,9 @@ declare const google: any;
       const calculateMomentsStats = (filteredData) => {
           if (!filteredData || filteredData.length === 0) return null;
           const first = filteredData[0].sessionInfo;
-          const headerInfo = { facility: first.facility || 'Various', period: first.periodNumber || 'Various', setting: `${first.service || 'Mixed'} / ${first.ward || 'Mixed'}` };
+          const uniqueServices = Array.from(new Set(filteredData.map(s => String(s?.sessionInfo?.service || '').trim()).filter(Boolean)));
+          const serviceLabel = uniqueServices.length > 0 ? uniqueServices.join(' / ') : (first.service || '-');
+          const headerInfo = { facility: first.facility || 'Various', period: first.periodNumber || 'Various', service: serviceLabel };
           const sessions = {};
           const colTotals = {};
           INDICATIONS.forEach(ind => { colTotals[ind.id] = { indic: 0, hw: 0, hr: 0 }; });
@@ -397,7 +401,7 @@ declare const google: any;
           if(!basicReportData) return null;
           const profCodes = profCategories.map(c => c.code);
           const totalCols = 1 + profCodes.length * 3 + 3;
-          const settingColSpan = Math.max(1, totalCols - 8);
+          const serviceColSpan = Math.max(1, totalCols - 8);
           
           return (
                 <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden print:overflow-visible print:shadow-none print:border-none print:w-full">
@@ -414,7 +418,7 @@ declare const google: any;
                         <tr className="bg-orange-100 header-row">
                           <th className="p-1 text-left bg-orange-200 font-bold group-divider" colSpan="4">Facility: {basicReportData.headerInfo.facility}</th>
                           <th className="p-1 text-left bg-orange-200 font-bold group-divider" colSpan="4">Period: {basicReportData.headerInfo.period}</th>
-                          <th className="p-1 text-left bg-orange-200 font-bold" colSpan={settingColSpan}>Setting: {basicReportData.headerInfo.setting}</th>
+                          <th className="p-1 text-left bg-orange-200 font-bold" colSpan={serviceColSpan}>Service: {basicReportData.headerInfo.service}</th>
                         </tr>
                         <tr className="bg-orange-50">
                           <th className="p-1 text-center group-divider"></th>
@@ -472,7 +476,7 @@ declare const google: any;
                         <tr className="bg-orange-100 header-row">
                           <th className="p-1 text-left bg-orange-200 font-bold group-divider" colSpan="4">Facility: {momentsReportData.headerInfo.facility}</th>
                           <th className="p-1 text-left bg-orange-200 font-bold group-divider" colSpan={4}>Period: {momentsReportData.headerInfo.period}</th>
-                          <th className="p-1 text-left bg-orange-200 font-bold" colSpan={8}>Setting: {momentsReportData.headerInfo.setting}</th>
+                          <th className="p-1 text-left bg-orange-200 font-bold" colSpan={8}>Service: {momentsReportData.headerInfo.service}</th>
                         </tr>
                         <tr className="bg-orange-50">
                           <th className="p-1 text-center group-divider"></th>
@@ -1218,33 +1222,100 @@ declare const google: any;
         const isReadOnly = formSaved || isSubmitting;
 
         const liveStats = useMemo(() => {
-            let totalOpp = 0;
-            let hr = 0;
-            let hw = 0;
-            let missed = 0;
+            const currentMonthPrefix = (session.date || '').slice(0, 7);
+            let currentOpp = 0;
+            let currentHr = 0;
+            let currentHw = 0;
+            let currentMissed = 0;
             let gloves = 0;
             let incomplete = 0;
             const colCounts = [0, 0, 0, 0];
 
+            // 1. Live counts from the active form on screen
             professionals.forEach((p, cIdx) => {
                 (p.opportunities || []).forEach((o: any) => {
                     const hasInd = o.indications && o.indications.length > 0;
                     const hasAct = Boolean(o.action);
                     if (hasInd || hasAct) {
-                        totalOpp++;
+                        currentOpp++;
                         if (cIdx < 4) colCounts[cIdx]++;
-                        if (o.action === 'HR') hr++;
-                        else if (o.action === 'HW') hw++;
-                        else if (o.action === 'Missed' || o.action === 'None') missed++;
+                        if (o.action === 'HR') currentHr++;
+                        else if (o.action === 'HW') currentHw++;
+                        else if (o.action === 'Missed' || o.action === 'None') currentMissed++;
                         if (o.gloves) gloves++;
                         if ((hasInd && !hasAct) || (!hasInd && hasAct)) incomplete++;
                     }
                 });
             });
+
+            // 2. Saved sessions in the same month (excluding current sessionId so edits/re-saves never double-count)
+            let savedMonthOpp = 0;
+            let savedMonthHr = 0;
+            let savedMonthHw = 0;
+            let savedMonthMissed = 0;
+            let otherMonthSessionsCount = 0;
+            let currentExistsInSavedMonth = false;
+
+            if (currentMonthPrefix) {
+                allSessions.forEach((s: any) => {
+                    const sDate = s.sessionInfo?.date || '';
+                    if (!sDate.startsWith(currentMonthPrefix)) return;
+                    if (s.sessionInfo?.sessionId === session.sessionId) {
+                        currentExistsInSavedMonth = true;
+                        return;
+                    }
+                    otherMonthSessionsCount++;
+                    (s.professionals || []).forEach((p: any) => {
+                        (p.opportunities || []).forEach((o: any) => {
+                            const hasInd = o.indications && o.indications.length > 0;
+                            const hasAct = Boolean(o.action);
+                            if (hasInd || hasAct) {
+                                savedMonthOpp++;
+                                if (o.action === 'HR') savedMonthHr++;
+                                else if (o.action === 'HW') savedMonthHw++;
+                                else if (o.action === 'Missed' || o.action === 'None') savedMonthMissed++;
+                            }
+                        });
+                    });
+                });
+            }
+
+            const totalOpp = savedMonthOpp + currentOpp;
+            const hr = savedMonthHr + currentHr;
+            const hw = savedMonthHw + currentHw;
+            const missed = savedMonthMissed + currentMissed;
             const act = hr + hw;
             const compliancePct = totalOpp > 0 ? ((act / totalOpp) * 100).toFixed(1) : '0.0';
-            return { totalOpp, hr, hw, missed, gloves, incomplete, act, compliancePct, colCounts };
-        }, [professionals]);
+            const currentCompliancePct = currentOpp > 0 ? (((currentHr + currentHw) / currentOpp) * 100).toFixed(1) : '0.0';
+            const includesCurrent = currentOpp > 0 || formSaved || currentExistsInSavedMonth;
+            const monthSessionsCount = otherMonthSessionsCount + (includesCurrent ? 1 : 0);
+
+            let monthLabel = currentMonthPrefix;
+            if (currentMonthPrefix && /^\d{4}-\d{2}$/.test(currentMonthPrefix)) {
+                try {
+                    monthLabel = new Date(`${currentMonthPrefix}-02`).toLocaleString('ar-EG', {
+                        month: 'long',
+                        year: 'numeric'
+                    });
+                } catch {}
+            }
+
+            return {
+                totalOpp,
+                hr,
+                hw,
+                missed,
+                gloves,
+                incomplete,
+                act,
+                compliancePct,
+                colCounts,
+                currentOpp,
+                currentCompliancePct,
+                monthSessionsCount,
+                monthLabel
+            };
+        }, [professionals, allSessions, session.date, session.sessionId, formSaved]);
 
         const complianceNum = Number(liveStats.compliancePct);
         const complianceColor =
@@ -1274,38 +1345,52 @@ declare const google: any;
                     </div>
                 </div>
 
-                {/* Live Session Telemetry Strip (Screen Only) */}
+                {/* Live Monthly Cumulative Telemetry Strip (Screen Only) */}
                 <div className="no-print mb-4 bg-gradient-to-l from-sky-50/80 via-white to-orange-50/40 border border-sky-200/80 rounded-2xl p-3 shadow-2xs flex flex-wrap items-center justify-between gap-3" dir="rtl">
                     <div className="flex items-center gap-2.5">
                         <span className="w-9 h-9 rounded-xl bg-white border border-sky-200 text-sky-600 flex items-center justify-center shrink-0 shadow-2xs">
                             <Icons.Activity />
                         </span>
                         <div className="font-['Cairo']">
-                            <div className="text-xs font-bold text-slate-800">المؤشر الحي للجلسة الحالية</div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-xs font-bold text-slate-800 flex flex-wrap items-center gap-1.5">
+                                <span>المؤشر الحي الكلي لجميع جلسات الشهر</span>
+                                {liveStats.monthLabel && (
+                                    <span className="text-[11px] font-bold text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-md">
+                                        {liveStats.monthLabel}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
                                 {liveStats.incomplete > 0 ? (
-                                    <span className="text-amber-700 font-semibold">يوجد {liveStats.incomplete} فرصة ناقصة (تحتاج مؤشر + إجراء معاً)</span>
+                                    <span className="text-amber-700 font-semibold">يوجد {liveStats.incomplete} فرصة ناقصة بالجلسة الحالية (تحتاج مؤشر + إجراء معاً)</span>
+                                ) : !sessionsLoaded ? (
+                                    <span>جاري تحميل إحصائيات جلسات الشهر...</span>
                                 ) : (
-                                    <span>الفرص المكتملة تُحتسب تلقائياً في نسبة الامتثال</span>
+                                    <span>
+                                        إجمالي <strong className="text-slate-700">{liveStats.monthSessionsCount}</strong> جلسة شاملة الجلسة الحالية
+                                        {liveStats.currentOpp > 0 && (
+                                            <span className="text-slate-400"> • الجلسة الحالية: <strong className="text-slate-600">{liveStats.currentOpp}</strong> فرصة ({liveStats.currentCompliancePct}%)</span>
+                                        )}
+                                    </span>
                                 )}
                             </div>
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums text-xs">
                         <div className={`px-3 py-1.5 rounded-xl border font-extrabold flex items-center gap-1.5 ${complianceColor}`}>
-                            <span className="font-['Cairo'] font-bold text-[11px]">الامتثال:</span>
+                            <span className="font-['Cairo'] font-bold text-[11px]">امتثال الشهر:</span>
                             <span className="text-sm">{liveStats.compliancePct}%</span>
                         </div>
-                        <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold" title="Total Opportunities">
+                        <div className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold" title="إجمالي الفرص لجميع جلسات الشهر">
                             Opp: <span className="text-slate-900">{liveStats.totalOpp}</span>
                         </div>
-                        <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 font-bold" title="Alcohol Hand Rub">
+                        <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 font-bold" title="إجمالي فرك الأيدي بالكحول للشهر">
                             HR: <span>{liveStats.hr}</span>
                         </div>
-                        <div className="px-2.5 py-1.5 rounded-xl bg-teal-50/80 border border-teal-200 text-teal-800 font-bold" title="Hand Wash">
+                        <div className="px-2.5 py-1.5 rounded-xl bg-teal-50/80 border border-teal-200 text-teal-800 font-bold" title="إجمالي غسيل الأيدي للشهر">
                             HW: <span>{liveStats.hw}</span>
                         </div>
-                        <div className="px-2.5 py-1.5 rounded-xl bg-rose-50/80 border border-rose-200 text-rose-700 font-bold" title="Missed">
+                        <div className="px-2.5 py-1.5 rounded-xl bg-rose-50/80 border border-rose-200 text-rose-700 font-bold" title="إجمالي الفرص الفائتة للشهر">
                             Missed: <span>{liveStats.missed}</span>
                         </div>
                     </div>
@@ -2549,15 +2634,34 @@ declare const google: any;
             }
 
             const profCategories = getProfCategories(settings);
-            // Sort selected keys (most recent first)
-            const sortedKeys = [...new Set(targetKeys)].sort((a, b) => b.localeCompare(a));
+            // Sort selected months chronologically so multi-month printouts progress in order
+            const sortedKeys = [...new Set(targetKeys)].sort((a, b) => a.localeCompare(b));
 
             return sortedKeys.map(mKey => {
                 const group = groupedMonths.find(g => g.monthKey === mKey);
                 if (!group) return null;
 
-                const sortedSessions = [...group.sessions].sort((a,b) => {
-                     return new Date(b.sessionInfo.date).getTime() - new Date(a.sessionInfo.date).getTime();
+                // Sort evaluation pages strictly in session order (Session #1, #2, #3...)
+                const sortedSessions = [...group.sessions].sort((a, b) => {
+                    const numA = parseInt(String(a.sessionInfo.sessionNumber || ''), 10);
+                    const numB = parseInt(String(b.sessionInfo.sessionNumber || ''), 10);
+                    const hasNumA = !isNaN(numA);
+                    const hasNumB = !isNaN(numB);
+                    if (hasNumA && hasNumB && numA !== numB) return numA - numB;
+
+                    const dA = a.sessionInfo.date || '';
+                    const dB = b.sessionInfo.date || '';
+                    if (dA !== dB) return dA.localeCompare(dB);
+
+                    const tA = a.sessionInfo.startTime || '99:99';
+                    const tB = b.sessionInfo.startTime || '99:99';
+                    if (tA !== tB) return tA.localeCompare(tB);
+
+                    const pA = parseInt(String(a.sessionInfo.pageNumber || '0'), 10) || 0;
+                    const pB = parseInt(String(b.sessionInfo.pageNumber || '0'), 10) || 0;
+                    if (pA !== pB) return pA - pB;
+
+                    return (a.sessionInfo.sessionId || '').localeCompare(b.sessionInfo.sessionId || '');
                 });
 
                 const basicStats = calculateBasicStats(sortedSessions, profCategories);

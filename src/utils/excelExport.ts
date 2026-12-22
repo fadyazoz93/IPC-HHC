@@ -394,7 +394,8 @@ export const exportReportsToExcel = ({
     const first = mSessions[0].sessionInfo;
     const facilityStr = first.facility || 'Various';
     const periodStr = first.periodNumber || mKey;
-    const settingStr = `${first.service || 'Mixed'} / ${first.ward || 'Mixed'}`;
+    const uniqueServices = Array.from(new Set(mSessions.map(s => String(s?.sessionInfo?.service || '').trim()).filter(Boolean)));
+    const serviceStr = uniqueServices.length > 0 ? uniqueServices.join(' / ') : (first.service || '-');
 
     if (mIdx > 0) {
       basicRows.push([]);
@@ -410,7 +411,7 @@ export const exportReportsToExcel = ({
     const metaRow = new Array(totalBasicCols).fill('');
     metaRow[0] = `Facility: ${facilityStr}`;
     metaRow[4] = `Period: ${periodStr}`;
-    metaRow[8] = `Setting: ${settingStr}`;
+    metaRow[8] = `Service: ${serviceStr}`;
     basicRows.push(metaRow);
     if (totalBasicCols > 8) {
       basicMerges.push({ s: { r: metaRowIdx, c: 0 }, e: { r: metaRowIdx, c: 3 } });
@@ -549,7 +550,8 @@ export const exportReportsToExcel = ({
     const first = mSessions[0].sessionInfo;
     const facilityStr = first.facility || 'Various';
     const periodStr = first.periodNumber || mKey;
-    const settingStr = `${first.service || 'Mixed'} / ${first.ward || 'Mixed'}`;
+    const uniqueServices = Array.from(new Set(mSessions.map(s => String(s?.sessionInfo?.service || '').trim()).filter(Boolean)));
+    const serviceStr = uniqueServices.length > 0 ? uniqueServices.join(' / ') : (first.service || '-');
 
     if (mIdx > 0) {
       momentsRows.push([]);
@@ -564,7 +566,7 @@ export const exportReportsToExcel = ({
     const metaRow = new Array(totalMomentsCols).fill('');
     metaRow[0] = `Facility: ${facilityStr}`;
     metaRow[4] = `Period: ${periodStr}`;
-    metaRow[8] = `Setting: ${settingStr}`;
+    metaRow[8] = `Service: ${serviceStr}`;
     momentsRows.push(metaRow);
     momentsMerges.push({ s: { r: metaRowIdx, c: 0 }, e: { r: metaRowIdx, c: 3 } });
     momentsMerges.push({ s: { r: metaRowIdx, c: 4 }, e: { r: metaRowIdx, c: 7 } });
